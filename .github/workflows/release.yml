@@ -1,7 +1,10 @@
 name: Release
 
-# Push a tag like v1.0.0 to build the Windows binaries and publish a GitHub
+# Push a tag like v1.0.0 – or run this workflow manually (Actions tab →
+# Release → Run workflow) – to build the Windows binaries and publish a GitHub
 # release with: installer (setup.exe), single-file portable .exe and a ZIP.
+# When run manually, the tag v<version> is created from the version in
+# src/orbitrack_desktop/__init__.py.
 on:
   push:
     tags: ["v*"]
@@ -29,6 +32,17 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Release tag
+        id: tag
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") { $tag = "${{ github.ref_name }}" }
+          else {
+            $v = (Select-String -Path src\orbitrack_desktop\__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+            $tag = "v$v"
+          }
+          "name=$tag" >> $env:GITHUB_OUTPUT
+          Write-Host "Release tag: $tag"
       - run: pip install -r requirements-build.txt
       - name: Build (web UI, folder build, installer, portable .exe)
         run: python packaging/build.py --onefile
@@ -50,6 +64,9 @@ jobs:
           Get-Content release\SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: Orbitrack Desktop ${{ steps.tag.outputs.name }}
+          target_commitish: ${{ github.sha }}
           files: release/*
           generate_release_notes: true
           draft: false
