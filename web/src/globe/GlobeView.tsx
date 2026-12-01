@@ -307,8 +307,6 @@ export const GlobeView = forwardRef<GlobeHandle, Props>(function GlobeView(props
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer) return;
-    for (const e of overlayEntities.current) viewer.entities.remove(e);
-    overlayEntities.current = [];
     if (selectedEntity.current) viewer.entities.remove(selectedEntity.current);
     selectedEntity.current = null;
     selectedRec.current = null;
@@ -342,6 +340,7 @@ export const GlobeView = forwardRef<GlobeHandle, Props>(function GlobeView(props
         });
       }
     }
+    rebuildOverlays();
     highlightSelected();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.selected?.norad_id, props.selected?.epoch]);
@@ -356,58 +355,68 @@ export const GlobeView = forwardRef<GlobeHandle, Props>(function GlobeView(props
     }
   }, [props.follow, props.selected?.norad_id]);
 
-  // Orbit ring, ground track, footprint and observer line (recomputed as time moves).
-  function updateOverlays(date: Date) {
+  // Orbit ring, ground track, footprint and observer line.
+  //
+  // The entities are created once per selection (or when display options /
+  // observer change). Their positions come from CallbackProperty objects that
+  // read the arrays below, which updateOverlays() refreshes as time moves.
+  // Replacing the entities instead would make the lines blink: Cesium builds
+  // static polylines asynchronously, leaving empty frames in between.
+  const overlayCache = useRef<{ ring: Cartesian3[]; past: Cartesian3[]; future: Cartesian3[] }>({
+    ring: [],
+    past: [],
+    future: [],
+  });
+
+  function rebuildOverlays() {
     const viewer = viewerRef.current;
-    const sel = selectedRec.current;
-    if (!viewer || !sel) return;
-    const t = date.getTime();
-    // Recompute when sim time moved by > 20 s (or on first frame).
-    if (!Number.isNaN(lastOverlayTime.current) && Math.abs(t - lastOverlayTime.current) < 20_000) return;
-    lastOverlayTime.current = t;
+    if (!viewer) return;
     for (const e of overlayEntities.current) viewer.entities.remove(e);
     overlayEntities.current = [];
+    lastOverlayTime.current = NaN;
+    const sel = selectedRec.current;
+    if (!sel) return;
 
     const { display, observer } = propsRef.current;
     const color = Color.fromCssColorString(ORBIT_COLORS[orbitClass(sel.sat.omm)]);
+    const cache = overlayCache.current;
+    const clock = viewer.clock;
+    const rec = sel.rec;
     const add = (e: Entity.ConstructorOptions) => overlayEntities.current.push(viewer.entities.add(e));
+    const dynamic = (get: () => Cartesian3[]) => new CallbackProperty(get, false);
+
+    // Fill the caches now so the first frame already has the lines.
+    updateOverlays(JulianDate.toDate(clock.currentTime), true);
 
     if (display.orbit) {
-      const ring = orbitRingEcef(sel.rec, sel.sat.omm, date).map(kmToCartesian);
-      if (ring.length > 1)
-        add({ polyline: { positions: ring, width: 1.5, material: color.withAlpha(0.8), arcType: ArcType.NONE } });
+      add({
+        polyline: {
+          positions: dynamic(() => cache.ring),
+          width: 1.5,
+          material: color.withAlpha(0.8),
+          arcType: ArcType.NONE,
+        },
+      });
     }
     if (display.track) {
-      const period = 1440 / sel.sat.omm.MEAN_MOTION;
-      const span = Math.min(period, 240);
-      const step = Math.max(10, Math.round((span * 60) / 300));
-      const past = groundTrack(sel.rec, date, -span, 0, step);
-      const future = groundTrack(sel.rec, date, 0, span, step);
-      const toPositions = (pts: { lon: number; lat: number }[]) =>
-        Cartesian3.fromDegreesArray(pts.flatMap((p) => [p.lon, p.lat]));
-      if (past.length > 1)
-        add({
-          polyline: {
-            positions: toPositions(past),
-            width: 2,
-            material: new PolylineDashMaterialProperty({ color: color.withAlpha(0.5), dashLength: 12 }),
-            arcType: ArcType.GEODESIC,
-            clampToGround: false,
-          },
-        });
-      if (future.length > 1)
-        add({
-          polyline: {
-            positions: toPositions(future),
-            width: 2.5,
-            material: color.withAlpha(0.95),
-            arcType: ArcType.GEODESIC,
-          },
-        });
+      add({
+        polyline: {
+          positions: dynamic(() => cache.past),
+          width: 2,
+          material: new PolylineDashMaterialProperty({ color: color.withAlpha(0.5), dashLength: 12 }),
+          arcType: ArcType.GEODESIC,
+        },
+      });
+      add({
+        polyline: {
+          positions: dynamic(() => cache.future),
+          width: 2.5,
+          material: color.withAlpha(0.95),
+          arcType: ArcType.GEODESIC,
+        },
+      });
     }
     if (display.footprint) {
-      const rec = sel.rec;
-      const clock = viewer.clock;
       add({
         position: new CallbackPositionProperty((time, result) => {
           const s = geoState(rec, JulianDate.toDate(time ?? clock.currentTime));
@@ -425,8 +434,6 @@ export const GlobeView = forwardRef<GlobeHandle, Props>(function GlobeView(props
       });
     }
     if (observer) {
-      const rec = sel.rec;
-      const clock = viewer.clock;
       const obsPos = Cartesian3.fromDegrees(observer.longitude, observer.latitude, observer.altitudeM);
       add({
         polyline: {
@@ -445,13 +452,37 @@ export const GlobeView = forwardRef<GlobeHandle, Props>(function GlobeView(props
     }
   }
 
+  /** Recompute orbit/track points when simulated time moved by more than 20 s. */
+  function updateOverlays(date: Date, force = false) {
+    const sel = selectedRec.current;
+    if (!sel) return;
+    const t = date.getTime();
+    if (!force && !Number.isNaN(lastOverlayTime.current) && Math.abs(t - lastOverlayTime.current) < 20_000) return;
+    lastOverlayTime.current = t;
+    const { display } = propsRef.current;
+    const cache = overlayCache.current;
+    cache.ring = display.orbit ? orbitRingEcef(sel.rec, sel.sat.omm, date).map(kmToCartesian) : [];
+    if (display.track) {
+      const period = 1440 / sel.sat.omm.MEAN_MOTION;
+      const span = Math.min(period, 240);
+      const step = Math.max(10, Math.round((span * 60) / 300));
+      const toPositions = (pts: { lon: number; lat: number }[]) =>
+        pts.length > 1 ? Cartesian3.fromDegreesArray(pts.flatMap((p) => [p.lon, p.lat])) : [];
+      cache.past = toPositions(groundTrack(sel.rec, date, -span, 0, step));
+      cache.future = toPositions(groundTrack(sel.rec, date, 0, span, step));
+    } else {
+      cache.past = [];
+      cache.future = [];
+    }
+  }
+
   // ------------------------------------------------------------- observer
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer) return;
     if (observerEntity.current) viewer.entities.remove(observerEntity.current);
     observerEntity.current = null;
-    lastOverlayTime.current = NaN;
+    rebuildOverlays(); // line of sight depends on the observer
     const o = props.observer;
     if (!o) return;
     observerEntity.current = viewer.entities.add({
@@ -473,7 +504,8 @@ export const GlobeView = forwardRef<GlobeHandle, Props>(function GlobeView(props
     const viewer = viewerRef.current;
     if (!viewer) return;
     viewer.scene.globe.enableLighting = props.display.lighting;
-    lastOverlayTime.current = NaN;
+    rebuildOverlays();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.display]);
 
   useEffect(() => {

@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/) · versioning: [SemVer](https://semver.org/).
 
+## [1.0.1] - 2026-12-01
+
+### Fixed
+- Orbit, ground track, coverage footprint and line of sight no longer blink. They were
+  recreated every 20 s of simulated time (constantly when time is accelerated) and Cesium
+  rebuilt them asynchronously, leaving empty frames. They are now persistent and only
+  their positions are updated.
+
 ## [1.0.0] - 2026-12-01
 
 ### Added

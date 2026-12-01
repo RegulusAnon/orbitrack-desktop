@@ -1,7 +1,7 @@
 {
   "name": "orbitrack-web",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Orbitrack web UI: CesiumJS globe with client-side SGP4 propagation",
   "license": "MIT",
   "type": "module",

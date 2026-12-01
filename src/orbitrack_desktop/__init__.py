@@ -8,7 +8,7 @@ The application is a Qt (PySide6) shell around:
   served by the embedded local server.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 APP_NAME = "Orbitrack"
 ORG_NAME = "Pantheon Team"
 #: Mandatory footer shown in every window of the application.
