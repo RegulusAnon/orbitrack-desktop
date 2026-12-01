@@ -34,7 +34,7 @@ IS_WIN = sys.platform == "win32"
 
 
 def run(cmd: list[str], cwd: Path = ROOT, env: dict | None = None) -> None:
-    print("»", " ".join(cmd), flush=True)
+    print(">", " ".join(cmd), flush=True)
     subprocess.run(cmd, cwd=cwd, check=True, env=env, shell=IS_WIN and cmd[0] in ("npm", "npx"))
 
 
@@ -67,6 +67,10 @@ def find_iscc() -> str | None:
 
 
 def main() -> None:
+    # Windows consoles may use a legacy code page; never crash on output.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--skip-web", action="store_true", help="do not rebuild web/dist")
     parser.add_argument("--onefile", action="store_true", help="also build a single-file executable")
@@ -83,7 +87,7 @@ def main() -> None:
     pyinstaller(onefile=False)
     folder = ROOT / "dist" / "Orbitrack"
     archive = shutil.make_archive(str(RELEASE / base), "zip", folder.parent, folder.name)
-    print("✔", archive)
+    print("OK:", archive)
 
     # 2. Installer from the folder build
     iscc = find_iscc() if IS_WIN and not args.no_installer else None
@@ -97,16 +101,16 @@ def main() -> None:
                 str(ROOT / "packaging" / "installer.iss"),
             ]
         )
-        print("✔", RELEASE / f"{base}-setup.exe")
+        print("OK:", RELEASE / f"{base}-setup.exe")
     elif IS_WIN and not args.no_installer:
-        print("! Inno Setup 6 not found – installer skipped (https://jrsoftware.org/isinfo.php)")
+        print("! Inno Setup 6 not found - installer skipped (https://jrsoftware.org/isinfo.php)")
 
     # 3. Single-file portable executable
     if args.onefile:
         pyinstaller(onefile=True)
         target = RELEASE / f"{base}-portable{exe_suffix}"
         shutil.copy2(ROOT / "dist" / f"Orbitrack{exe_suffix}", target)
-        print("✔", target)
+        print("OK:", target)
 
     print("\nDone. Artifacts in", RELEASE)
 
