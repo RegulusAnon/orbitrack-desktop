@@ -1,0 +1,65 @@
+name: Release
+
+# Push a tag like v1.0.0 to build the Windows binaries and publish a GitHub
+# release with: installer (setup.exe), single-file portable .exe and a ZIP.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - run: pip install -r requirements-build.txt
+      - name: Build (web UI, folder build, installer, portable .exe)
+        run: python packaging/build.py --onefile
+      - name: Self-test the folder build and the portable .exe
+        shell: pwsh
+        run: |
+          foreach ($exe in @("dist\Orbitrack\Orbitrack.exe", (Get-ChildItem release\*-portable.exe).FullName)) {
+            $dir = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
+            $p = Start-Process $exe -ArgumentList "--self-test","--data-dir",$dir -Wait -PassThru
+            Get-Content "$dir\self-test.json"
+            if ($p.ExitCode -ne 0) { throw "Self-test failed for $exe" }
+          }
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem release -File | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content release\SHA256SUMS.txt
+          Get-Content release\SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
+          draft: false
+          body: |
+            ## Downloads
+            - **`Orbitrack-…-windows-x64-setup.exe`** – installer (recommended; no admin rights needed)
+            - **`Orbitrack-…-windows-x64-portable.exe`** – single file, nothing to install (slower first start)
+            - **`Orbitrack-…-windows-x64.zip`** – unzip anywhere and run `Orbitrack.exe`
+
+            Windows 10/11 x64. The binaries are not code-signed, so SmartScreen may ask for confirmation
+            (*More info → Run anyway*). Verify downloads with `SHA256SUMS.txt`.
+
+            Powered by Pantheon Team @ 2026

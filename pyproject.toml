@@ -1,0 +1,52 @@
+[project]
+name = "orbitrack-desktop"
+version = "1.0.0"
+description = "Orbitrack Desktop: standalone real-time satellite tracker for Windows (PySide6 + CesiumJS + SGP4)."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "Pantheon Team" }]
+dependencies = [
+  "PySide6>=6.7,<7",
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.30",
+  "pydantic>=2.7,<3",
+  "pydantic-settings>=2.7,<3",
+  "httpx>=0.27",
+  "python-multipart>=0.0.9",
+  "sgp4>=2.23",
+  "skyfield>=1.49",
+  "numpy>=1.26",
+]
+
+[project.scripts]
+orbitrack = "orbitrack_desktop.app:main"
+
+[project.urls]
+Homepage = "https://github.com/RegulusAnon/orbitrack-desktop"
+Issues = "https://github.com/RegulusAnon/orbitrack-desktop/issues"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"orbitrack_core.data" = ["*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008"]

@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Build outputs
+build/
+dist/
+release/
+web/dist/
+web/node_modules/
+*.tsbuildinfo
+
+# Local data
+*.sqlite3
+*.sqlite3-*
+.env
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

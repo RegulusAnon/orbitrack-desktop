@@ -1,0 +1,31 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Steps to reproduce, expected and actual behaviour. Screenshots help.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Orbitrack version
+      placeholder: "1.0.0 (Help → About)"
+  - type: input
+    id: os
+    attributes:
+      label: Windows version and GPU
+      placeholder: "Windows 11 23H2, Intel UHD 620"
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options: ["Installer (setup.exe)", "Portable .exe", "ZIP", "From source", "Other"]
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Log file (%LOCALAPPDATA%\\Orbitrack\\logs\\orbitrack.log)"
+      render: shell
